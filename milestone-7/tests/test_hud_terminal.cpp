@@ -1094,7 +1094,52 @@ static void testWatchOnly() {
     fake_dsi::detach();
 }
 
+// Config::txType goes on every call, the measurement too: 0 by default, 4 for the MINI 6WB (6wb-mini, issue #176).
+static void testTxType() {
+    for (int t = 0; t < 2; ++t) {
+        Config c = config();
+        c.measureHandle = 5;
+        if (t) c.txType = 4;
+        Core k = readyCore(c);
+        most::Msg m;
+        assert(k.next(0, m) && m.fkt == kGetSize && m.txType == (t ? 4u : 0u));
+        assert(k.submit(batchOf(3), 0) == kQueued);
+        int n = 0;
+        while (k.next(1, m)) {
+            assert(m.fkt == kSetFillColor && m.txType == (t ? 4u : 0u));
+            ++n;
+        }
+        assert(n == 3);
+    }
+}
+
+// Config::barHandle: a refused SetVisibility of the distance bar (22) keeps the guidance; the same refusal of another
+// handle, or of the bar without barHandle, still fails the terminal.
+static void testBarVisibilityRefusal() {
+    for (int t = 0; t < 3; ++t) {
+        Config c = config();
+        if (t != 2) c.barHandle = 22;
+        Core k = readyCore(c);
+        Batch b("bar");
+        const uint16_t h = t == 1 ? 5 : 22;
+        b.add(kSetVisibility, setVisibility(h, false));
+        b.add(kSetFillColor, setFillColor(5, 4));
+        assert(k.submit(b, 0) == kQueued);
+        most::Msg m;
+        assert(k.next(0, m) && m.fkt == kSetVisibility);
+        std::vector<uint8_t> err;
+        putBe16(err, h);
+        err.push_back(0x41);
+        Wire e(kHost, kSelf, kSetVisibility, most::kOpErrorAck, err);
+        k.onMessage(e.v, 5);
+        if (t == 0) assert(k.status() != kFailed && k.stats().errors == 1);
+        else assert(k.status() == kFailed);
+    }
+}
+
 int main() {
+    testBarVisibilityRefusal();
+    testTxType();
     testStatusAndOffline();
     testMeasure();
     testMeasureRefusedAfterTakeover();

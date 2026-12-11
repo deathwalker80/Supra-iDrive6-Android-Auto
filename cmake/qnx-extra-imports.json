@@ -1,0 +1,192 @@
+{
+  "libc.so.3": [
+    {
+      "name": "srand",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "rand",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "chmod",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "strcasecmp",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "pthread_condattr_init",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "pthread_condattr_setclock",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "pthread_condattr_destroy",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "alarm",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "feof",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "ferror",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "fseek",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "localtime_r",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "memchr",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "pthread_equal",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "setenv",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "strftime",
+      "kind": "function",
+      "size": 0
+    }
+  ],
+  "libstdc++.so.6": [
+    {
+      "name": "_ZNKSs5rfindEPKcjj",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "_ZNSs6resizeEjc",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "_ZNKSs17find_first_not_ofEcj",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "_ZNKSs16find_last_not_ofEcj",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "_ZTVN10__cxxabiv121__vmi_class_type_infoE",
+      "kind": "object",
+      "size": 44
+    },
+    {
+      "name": "_ZNSs6appendERKSsjj",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "_ZTISt9bad_alloc",
+      "kind": "object",
+      "size": 12
+    }
+  ],
+  "libsocket.so.3": [
+    {
+      "name": "getifaddrs",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "freeifaddrs",
+      "kind": "function",
+      "size": 0
+    }
+  ],
+  "libm.so.2": [
+    {
+      "name": "atan2",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "cos",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "floor",
+      "kind": "function",
+      "size": 0
+    }
+  ],
+  "libscreen.so.1": [
+    {
+      "name": "screen_create_pixmap",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_create_pixmap_buffer",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_destroy_pixmap",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_get_buffer_property_iv",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_get_display_property_iv",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_get_pixmap_property_pv",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_read_display",
+      "kind": "function",
+      "size": 0
+    },
+    {
+      "name": "screen_set_pixmap_property_iv",
+      "kind": "function",
+      "size": 0
+    }
+  ]
+}

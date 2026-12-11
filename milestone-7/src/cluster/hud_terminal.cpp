@@ -387,13 +387,14 @@ bool Core::next(uint32_t now, most::Msg& out, bool* native) {
     if (status_ != kReady && restoreDue_ && !haveCurrent_ && inFlight_.empty()) installNativeRestore();
     const bool restoring = currentNative_ && sendingRestore_;
     if (status_ != kReady && !restoring) return false;
-    if (inFlight_.size() >= cfg_.maxInFlight) return false;
+    if (inFlight_.size() >= 64) return false;                                 // FAST: 64 in flight
     // The one-shot buffer measurement goes first, ahead of any drawing and outside inFlight_: its answer is captured in
     // onAnswer, also a late one (tick() only notes the timeout), and no answer never fails the terminal. recent_.add so
     // the cluster's copy to the navigation is known as ours.
     if (status_ == kReady && !restoring && cfg_.measureHandle && measureDue_ && !measureInFlight_) {
         Call mc(kGetSize, getSize(cfg_.measureHandle));
         if (buildCall(host_, mc, tag_, cfg_.handles, out)) {
+            out.txType = cfg_.txType;
             ++tag_;
             measureDue_ = false;
             measureInFlight_ = true;
@@ -410,6 +411,7 @@ bool Core::next(uint32_t now, most::Msg& out, bool* native) {
         finishIfDone(now);
     }
     if (!haveCurrent_ || nextCall_ >= current_.calls.size()) {
+        if (haveCurrent_ && !current_.calls.empty()) finishIfDone(now);      // FAST: sent = done, then as before
         // Nothing else to send: the restore owed, last (the measurement above goes first).
         if (status_ == kReady && restoreDue_ && installNativeRestore()) {
             // its two calls go out below
@@ -423,6 +425,7 @@ bool Core::next(uint32_t now, most::Msg& out, bool* native) {
         fail("a queued call no longer builds", now);
         return false;
     }
+    out.txType = cfg_.txType;
     if (nextCall_ == 0) batchStartMs_ = now;
     ++tag_;
     ++nextCall_;
@@ -450,10 +453,11 @@ void Core::sendFailed(uint32_t now) {
 }
 
 void Core::finishIfDone(uint32_t now) {
-    if (!haveCurrent_ || nextCall_ < current_.calls.size() || !inFlight_.empty()) return;
+    if (!haveCurrent_ || nextCall_ < current_.calls.size()) return;
+    if ((currentNative_ || sendingRestore_) && !inFlight_.empty()) return;   // FAST: only native batches wait
     ++stats_.batchesDone;
     if (cfg_.logBatches)
-        printf("[HudTerm] batch '%s': %u calls answered in %u ms\n", current_.label.c_str(),
+        printf("[HudTerm] batch '%s': %u calls sent now in %u ms\n", current_.label.c_str(),
                (unsigned)current_.calls.size(), now - batchStartMs_);
     const bool wasRestore = sendingRestore_;
     sendingHide_ = false;
@@ -566,9 +570,10 @@ void Core::onAnswer(const most::View& m, uint32_t now) {
                          matched ? "" : " (matches no call in flight)");
         for (size_t k = 0; k < m.len && k < 12 && n < (int)sizeof(why) - 4; ++k)
             n += snprintf(why + n, sizeof(why) - n, " %02x", m.data[k]);
-        if (matched && (m.fkt == kTextareaSetText || m.fkt == kPotentiometerSetValue)) {
+        if (matched && (m.fkt == kTextareaSetText || m.fkt == kPotentiometerSetValue ||
+                        (m.fkt == kSetVisibility && cfg_.barHandle && byHandle && h == cfg_.barHandle))) {
             printf("[HudTerm] %s: %s refused, guidance kept\n", why,
-                   m.fkt == kTextareaSetText ? "text" : "distance bar");
+                   m.fkt == kTextareaSetText ? "text" : m.fkt == kSetVisibility ? "distance bar visibility" : "distance bar");
             if (m.fkt == kTextareaSetText) {           // the driver may send that text again in letters the font has
                 ++textRefusals_;
                 lastRefusedText_ = h;
