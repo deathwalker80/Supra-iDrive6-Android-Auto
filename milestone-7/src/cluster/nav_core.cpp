@@ -586,6 +586,12 @@ bool KombiNav::createDisplay(const char* id, most::Client* most) {
         c.measureHandle = 0;
         c.txType = 4;   // the MINI 6WB answers ErrorAck 0x41 to type 0 (issue #176, tx4)
         c.barHandle = hudterm::kMiniOem.distanceBar;   // a refused bar must not stop the arrows
+        // st1ng (issue #176): the head unit's MOST stack sends type-4 calls on its own timer (answers 3 s or more apart
+        // in the 11 Dec drive); a packetizer flush after each batch sends them at once. NBT_HUD_FLUSH=0 turns it off.
+        const char* fl = getenv("NBT_HUD_FLUSH");
+        c.packetizerFlush = !(fl && !strcmp(fl, "0"));
+        printf("[KombiNav] 6wb-mini: packetizer flush after each batch %s (NBT_HUD_FLUSH=0 turns it off)\n",
+               c.packetizerFlush ? "on" : "off");
         settings_.hud_bar = true;
         terminal_ = new hudterm::HudTerminal(c);   // never deleted before exit once attached: the client calls it
         if (!most->requireConsumer("HUDTerminal", terminal_->attach(*most, !shadow_) && terminal_->start())) {

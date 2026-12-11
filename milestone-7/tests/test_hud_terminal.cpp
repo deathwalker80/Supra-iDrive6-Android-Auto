@@ -1113,6 +1113,78 @@ static void testTxType() {
     }
 }
 
+// Config::packetizerFlush (with txType 4): after the last call of each batch one flush (the last call's function, type 4,
+// TXControl 0x100, OpType Status, no data), not tracked and never waited for. A send the client refuses, or an error
+// to the flush's function, turns the flushes off and the terminal stays ready. Off, or with type 0: no flush.
+static void testPacketizerFlush() {
+    for (int t = 0; t < 3; ++t) {
+        Config c = config();
+        c.txType = t == 2 ? 0 : 4;
+        c.packetizerFlush = t != 1;
+        Core k = readyCore(c);
+        assert(k.submit(batchOf(3), 0) == kQueued);
+        most::Msg m;
+        std::vector<most::Msg> got;
+        while (k.next(1, m)) got.push_back(m);
+        if (t != 0) {
+            assert(got.size() == 3 && k.stats().flushes == 0);
+            continue;
+        }
+        assert(got.size() == 4 && k.stats().flushes == 1 && k.stats().calls == 3);
+        const most::Msg& f = got[3];
+        assert(f.txType == 4 && f.varTag == 1 && f.varVal == 0x100 && f.opType == most::kOpStatus && f.data.empty());
+        assert(f.fkt == got[2].fkt && f.dst == kHost && f.fblock == kFBlock && f.inst == kInst);
+        for (int i = 0; i < 3; ++i) assert(got[i].varVal == 0 && got[i].opType == most::kOpStartResultAck);
+        // the answers come; the flush has none and is not in flight
+        for (int i = 0; i < 3; ++i) { Wire a = answer(got[i]); k.onMessage(a.v, 2); }
+        assert(k.status() == kReady && k.stats().answers == 3 && k.stats().strays == 0);
+        // two batches: each one ends with its flush
+        assert(k.submit(batchOf(2), 3) == kQueued);
+        got.clear();
+        while (k.next(4, m)) got.push_back(m);
+        assert(got.size() == 3 && got[2].varVal == 0x100 && k.stats().flushes == 2);
+        // the client cannot send a flush: flushes off, still ready
+        assert(k.submit(batchOf(1), 5) == kQueued);
+        assert(k.next(6, m) && m.varVal == 0);
+        assert(k.next(6, m) && m.varVal == 0x100);
+        k.sendFailed(6);
+        assert(k.status() == kReady);
+        assert(k.submit(batchOf(1), 7) == kQueued);
+        int n = 0;
+        for (int r = 0; r < 2; ++r)             // the batch before ends on the first next(): the one after sends
+            while (k.next(8, m)) { assert(m.varVal == 0); ++n; }
+        assert(n == 1 && k.stats().flushes == 3);
+    }
+    // an error to the flush's function (no handle, or a handle of no call in flight): flushes off, still ready, the
+    // calls still answered
+    for (int v = 0; v < 2; ++v) {
+        Config c = config();
+        c.txType = 4;
+        c.packetizerFlush = true;
+        Core k = readyCore(c);
+        assert(k.submit(batchOf(2), 0) == kQueued);
+        most::Msg m;
+        std::vector<most::Msg> got;
+        while (k.next(1, m)) got.push_back(m);
+        assert(got.size() == 3);
+        std::vector<uint8_t> ep(1, 0x41);
+        if (v) { ep.assign(2, 0); ep.push_back(0x41); }
+        Wire e(kHost, kSelf, got[2].fkt, most::kOpErrorAck, ep);
+        k.onMessage(e.v, 2);
+        assert(k.status() == kReady && k.stats().errors == 0);
+        for (int i = 0; i < 2; ++i) { Wire a = answer(got[i]); k.onMessage(a.v, 3); }
+        assert(k.status() == kReady && k.stats().answers == 2);
+        assert(k.submit(batchOf(1), 4) == kQueued);
+        int n = 0;
+        while (k.next(5, m)) { assert(m.varVal == 0); ++n; }
+        assert(n == 1);
+        // after the flushes went off, an unrelated error fails the terminal as before
+        Wire e2(kHost, kSelf, kSetVisibility, most::kOpErrorAck, setVisibility(5, false));
+        k.onMessage(e2.v, 6);
+        assert(k.status() == kFailed);
+    }
+}
+
 // Config::barHandle: a refused SetVisibility of the distance bar (22) keeps the guidance; the same refusal of another
 // handle, or of the bar without barHandle, still fails the terminal.
 static void testBarVisibilityRefusal() {
@@ -1138,6 +1210,7 @@ static void testBarVisibilityRefusal() {
 }
 
 int main() {
+    testPacketizerFlush();
     testBarVisibilityRefusal();
     testTxType();
     testStatusAndOffline();
