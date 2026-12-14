@@ -16,6 +16,25 @@ using nbt::kombinav::ClusterDisplay;
 using nbt::kombinav::MiniOemDisplay;
 using nbt::kombinav::NavView;
 
+// A filled polygon never starts on a straight edge (the MINI digital cluster stops on that): its first point is a
+// corner, not collinear with the points before and after it.
+static long g_polygons = 0;
+static void firstPointIsCorner(const Call& c) {
+    if (c.fkt != kAddPolygon || c.payload.size() < 6 || c.payload[4] != kPolygon) return;
+    const uint8_t* p = &c.payload[0];
+    size_t n = p[5];
+    std::vector<long> x, y;
+    for (size_t i = 0; i < n; ++i) {
+        x.push_back((int16_t)rdBe16(&p[6 + 4 * i]));
+        y.push_back((int16_t)rdBe16(&p[8 + 4 * i]));
+    }
+    if (n > 1 && x[n - 1] == x[0] && y[n - 1] == y[0]) --n;
+    if (n < 3) return;
+    const long cross = (x[1] - x[0]) * (y[n - 1] - y[0]) - (y[1] - y[0]) * (x[n - 1] - x[0]);
+    assert(cross != 0);
+    ++g_polygons;
+}
+
 struct FakePort : public Port {
     Status st;
     std::vector<Batch> batches;
@@ -25,7 +44,10 @@ struct FakePort : public Port {
         HandleSet h = handlesOf(kMiniOem);
         h.allow(7);
         h.allow(8);
-        for (size_t i = 0; i < b.calls.size(); ++i) assert(callOk(b.calls[i], h));
+        for (size_t i = 0; i < b.calls.size(); ++i) {
+            assert(callOk(b.calls[i], h));
+            firstPointIsCorner(b.calls[i]);
+        }
         assert(b.calls.size() <= kOptInMaxBatch);
         batches.push_back(b);
         return kQueued;
@@ -137,5 +159,7 @@ int main(int argc, char** argv) {
     }
     if (g_out) fclose(g_out);
     puts("test_mini_oem: all passed");
+    assert(g_polygons > 0);
+    printf("filled polygons checked (first point a corner): %ld\n", g_polygons);
     return 0;
 }

@@ -5,6 +5,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <vector>
+
 namespace nbt {
 namespace kombinav {
 
@@ -13,6 +15,32 @@ using namespace hudterm;
 namespace {
 
 const HudProfile& P() { return kMiniOem; }
+
+// A filled polygon whose first point lies on a straight edge (collinear with the points before and after it) stops
+// the MINI digital cluster's display for good (st1ng/clusterhud-service docs/FAMILIES.md, mini-digital, seen in
+// emulation). The roundabout's mask with the exit straight on (180) starts at the ring's centre, on the line from the
+// entry to the exit. The outline is rotated to start at the first point that is a corner: same points, same order,
+// same pixels. A polygon given closed (last point = first) is closed again on its new first point.
+std::vector<Point> cornerFirst(const std::vector<Point>& in) {
+    std::vector<Point> q(in);
+    const bool closed = q.size() > 1 && q.back().x == q.front().x && q.back().y == q.front().y;
+    if (closed) q.pop_back();
+    const size_t n = q.size();
+    if (n < 3) return in;
+    for (size_t i = 0; i < n; ++i) {
+        const Point& a = q[(i + n - 1) % n];
+        const Point& c = q[i];
+        const Point& d = q[(i + 1) % n];
+        const long cross = (long)(d.x - c.x) * (a.y - c.y) - (long)(d.y - c.y) * (a.x - c.x);
+        if (cross == 0) continue;
+        if (i == 0) return in;
+        std::vector<Point> r;
+        for (size_t k = 0; k < n; ++k) r.push_back(q[(i + k) % n]);
+        if (closed) r.push_back(r.front());
+        return r;
+    }
+    return in;                                        // all on one line: nothing to fill, left as it is
+}
 
 // Elements into handle h the factory's way: SetLineColor for lines, SetFillColor for polygons, SetLineWidth whenever
 // a line's width changes; the width back to 0 at the end so the next polygon has no outline.
@@ -27,7 +55,8 @@ void addEls(Batch& b, uint16_t h, const minioem::Pic& pic) {
             if (e.colour != lineC) { lineC = e.colour; b.add(kSetLineColor, setLineColor(h, e.colour)); }
             if (e.width != width) { width = e.width; b.add(kSetLineWidth, setLineWidth(h, e.width)); }
         }
-        b.add(kAddPolygon, addPolygon(h, (uint16_t)i, e.kind == kPolygon ? kPolygon : kPolyline, e.pts));
+        b.add(kAddPolygon, addPolygon(h, (uint16_t)i, e.kind == kPolygon ? kPolygon : kPolyline,
+                                      e.kind == kPolygon ? cornerFirst(e.pts) : e.pts));
     }
     if (width > 0) b.add(kSetLineWidth, setLineWidth(h, 0));
 }
